@@ -30,7 +30,7 @@ const (
 // Game holds our data required for managing state. All data, like images, object positions, and scores, go here.
 type Game struct {
 	beach         *ebiten.Image
-	player        *Player
+	crab          *Crab
 	fish          *Fish
 	birds         []*Bird
 	score         int
@@ -45,7 +45,7 @@ type Game struct {
 func NewGame() *Game {
 	return &Game{
 		beach:         readImage(sprites.Beach),
-		player:        NewPlayer(),
+		crab:          NewCrab(),
 		fish:          NewFish(),
 		birds:         []*Bird{},
 		score:         0,
@@ -58,7 +58,7 @@ func NewGame() *Game {
 }
 
 func (g *Game) reset() {
-	g.player = NewPlayer()
+	g.crab = NewCrab()
 	g.fish = NewFish()
 	g.birds = []*Bird{}
 	g.score = 0
@@ -91,9 +91,9 @@ func (g *Game) Update() error {
 			g.reset()
 		}
 	case StatePlaying:
-		g.player.Update()
+		g.crab.Update()
 
-		if g.player.Overlaps(g.fish.Entity) {
+		if g.crab.Overlaps(g.fish.Entity) {
 			g.fish.Respawn()
 			g.score++
 			g.pickupSound.Replay()
@@ -110,7 +110,7 @@ func (g *Game) Update() error {
 			if bird.IsOffScreen() {
 				continue
 			}
-			if g.player.Overlaps(bird.Entity) {
+			if g.crab.Overlaps(bird.Entity) {
 				g.jabSound.Replay()
 				if g.score > g.highScore {
 					g.highScore = g.score
@@ -153,7 +153,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 			drawText(screen, int(panelX+panelWidth/2-80), int(panelY+160), color.RGBA{R: 255, G: 215, B: 0, A: 255}, fmt.Sprintf("High Score: %d", g.highScore))
 		}
 	case StatePlaying:
-		g.player.Draw(screen)
+		g.crab.Draw(screen)
 		g.fish.Draw(screen)
 
 		for _, bird := range g.birds {
