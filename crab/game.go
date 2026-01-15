@@ -2,6 +2,7 @@ package crab
 
 import (
 	"fmt"
+	"time"
 	_ "image/png"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -12,30 +13,36 @@ import (
 
 // Constant values like static screen positions are defined here.
 const (
-	ScreenWidth  = 1000
-	ScreenHeight = 800
-	crabStartX   = 450
-	crabStartY   = 500
-	crabStepSize = 2
-	minBoundY    = 140 * 2
-	maxBoundY    = 340 * 2
+	ScreenWidth      = 1000
+	ScreenHeight     = 800
+	crabStartX       = 450
+	crabStartY       = 500
+	crabStepSize     = 2
+	minBoundY        = 140 * 2
+	maxBoundY        = 340 * 2
+	birdSpawnDelay   = 3 * time.Second
+	maxBirds         = 3
 )
 
 // Game holds our data required for managing state. All data, like images, object positions, and scores, go here.
 type Game struct {
-	beach *ebiten.Image
-	player *Player
-	fish   *Fish
-	score  int
+	beach        *ebiten.Image
+	player       *Player
+	fish         *Fish
+	birds        []*Bird
+	score        int
+	lastBirdSpawn time.Time
 }
 
 // NewGame prepares a fresh game state required for startup.
 func NewGame() *Game {
 	return &Game{
-		beach:  readImage(sprites.Beach),
-		player: NewPlayer(),
-		fish:   NewFish(),
-		score:  0,
+		beach:        readImage(sprites.Beach),
+		player:       NewPlayer(),
+		fish:         NewFish(),
+		birds:        []*Bird{},
+		score:        0,
+		lastBirdSpawn: time.Now(),
 	}
 }
 
@@ -52,6 +59,24 @@ func (g *Game) Update() error {
 		g.score++
 	}
 
+	if len(g.birds) < maxBirds && time.Since(g.lastBirdSpawn) >= birdSpawnDelay {
+		g.birds = append(g.birds, NewBird())
+		g.lastBirdSpawn = time.Now()
+	}
+
+	var activeBirds []*Bird
+	for _, bird := range g.birds {
+		bird.Update()
+		if bird.IsOffScreen() {
+			continue
+		}
+		if g.player.Overlaps(bird.Entity) {
+			return ebiten.Termination
+		}
+		activeBirds = append(activeBirds, bird)
+	}
+	g.birds = activeBirds
+
 	return nil
 }
 
@@ -66,6 +91,10 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 	g.player.Draw(screen)
 	g.fish.Draw(screen)
+
+	for _, bird := range g.birds {
+		bird.Draw(screen)
+	}
 
 	drawText(screen, 10, 10, color.White, fmt.Sprintf("Score: %d", g.score))
 }
