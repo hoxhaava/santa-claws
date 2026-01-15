@@ -8,6 +8,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/isensee-bastian/crab/resources/images/sprites"
+	"github.com/isensee-bastian/crab/resources/sounds"
 	"image/color"
 )
 
@@ -26,23 +27,27 @@ const (
 
 // Game holds our data required for managing state. All data, like images, object positions, and scores, go here.
 type Game struct {
-	beach        *ebiten.Image
-	player       *Player
-	fish         *Fish
-	birds        []*Bird
-	score        int
+	beach         *ebiten.Image
+	player        *Player
+	fish          *Fish
+	birds         []*Bird
+	score         int
 	lastBirdSpawn time.Time
+	pickupSound   *AudioPlayer
+	jabSound      *AudioPlayer
 }
 
 // NewGame prepares a fresh game state required for startup.
 func NewGame() *Game {
 	return &Game{
-		beach:        readImage(sprites.Beach),
-		player:       NewPlayer(),
-		fish:         NewFish(),
-		birds:        []*Bird{},
-		score:        0,
+		beach:         readImage(sprites.Beach),
+		player:        NewPlayer(),
+		fish:          NewFish(),
+		birds:         []*Bird{},
+		score:         0,
 		lastBirdSpawn: time.Now(),
+		pickupSound:   newMp3AudioPlayer(sounds.ItemPickup),
+		jabSound:      newMp3AudioPlayer(sounds.Jab),
 	}
 }
 
@@ -57,6 +62,7 @@ func (g *Game) Update() error {
 	if g.player.Overlaps(g.fish.Entity) {
 		g.fish.Respawn()
 		g.score++
+		g.pickupSound.Replay()
 	}
 
 	if len(g.birds) < maxBirds && time.Since(g.lastBirdSpawn) >= birdSpawnDelay {
@@ -71,6 +77,7 @@ func (g *Game) Update() error {
 			continue
 		}
 		if g.player.Overlaps(bird.Entity) {
+			g.jabSound.Replay()
 			return ebiten.Termination
 		}
 		activeBirds = append(activeBirds, bird)
