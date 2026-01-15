@@ -32,6 +32,8 @@ type Game struct {
 	fish          *Fish
 	birds         []*Bird
 	score         int
+	highScore     int
+	state         GameState
 	lastBirdSpawn time.Time
 	pickupSound   *AudioPlayer
 	jabSound      *AudioPlayer
@@ -45,10 +47,21 @@ func NewGame() *Game {
 		fish:          NewFish(),
 		birds:         []*Bird{},
 		score:         0,
+		highScore:     0,
+		state:          StateMenu,
 		lastBirdSpawn: time.Now(),
 		pickupSound:   newMp3AudioPlayer(sounds.ItemPickup),
 		jabSound:      newMp3AudioPlayer(sounds.Jab),
 	}
+}
+
+func (g *Game) reset() {
+	g.player = NewPlayer()
+	g.fish = NewFish()
+	g.birds = []*Bird{}
+	g.score = 0
+	g.lastBirdSpawn = time.Now()
+	g.state = StatePlaying
 }
 
 // Update processes all games rules, like checking user input and keeping score. All state updates must occur here, NOT in Draw.
@@ -57,32 +70,46 @@ func (g *Game) Update() error {
 		return ebiten.Termination
 	}
 
-	g.player.Update()
-
-	if g.player.Overlaps(g.fish.Entity) {
-		g.fish.Respawn()
-		g.score++
-		g.pickupSound.Replay()
-	}
-
-	if len(g.birds) < maxBirds && time.Since(g.lastBirdSpawn) >= birdSpawnDelay {
-		g.birds = append(g.birds, NewBird())
-		g.lastBirdSpawn = time.Now()
-	}
-
-	var activeBirds []*Bird
-	for _, bird := range g.birds {
-		bird.Update()
-		if bird.IsOffScreen() {
-			continue
+	switch g.state {
+	case StateMenu:
+		if inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeySpace) {
+			g.reset()
 		}
-		if g.player.Overlaps(bird.Entity) {
-			g.jabSound.Replay()
-			return ebiten.Termination
+	case StatePlaying:
+		g.player.Update()
+
+		if g.player.Overlaps(g.fish.Entity) {
+			g.fish.Respawn()
+			g.score++
+			g.pickupSound.Replay()
 		}
-		activeBirds = append(activeBirds, bird)
+
+		if len(g.birds) < maxBirds && time.Since(g.lastBirdSpawn) >= birdSpawnDelay {
+			g.birds = append(g.birds, NewBird())
+			g.lastBirdSpawn = time.Now()
+		}
+
+		var activeBirds []*Bird
+		for _, bird := range g.birds {
+			bird.Update()
+			if bird.IsOffScreen() {
+				continue
+			}
+			if g.player.Overlaps(bird.Entity) {
+				g.jabSound.Replay()
+				if g.score > g.highScore {
+					g.highScore = g.score
+				}
+				g.state = StateGameOver
+			}
+			activeBirds = append(activeBirds, bird)
+		}
+		g.birds = activeBirds
+	case StateGameOver:
+		if inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeySpace) {
+			g.reset()
+		}
 	}
-	g.birds = activeBirds
 
 	return nil
 }
@@ -96,14 +123,26 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		screen.DrawImage(g.beach, opts)
 	}
 
-	g.player.Draw(screen)
-	g.fish.Draw(screen)
+	switch g.state {
+	case StateMenu:
+		drawBigText(screen, ScreenWidth/2-150, ScreenHeight/2-100, color.White, "Santa Claws")
+		drawText(screen, ScreenWidth/2-120, ScreenHeight/2-20, color.White, "Press ENTER to start")
+		drawText(screen, ScreenWidth/2-100, ScreenHeight/2+20, color.White, fmt.Sprintf("High Score: %d", g.highScore))
+	case StatePlaying:
+		g.player.Draw(screen)
+		g.fish.Draw(screen)
 
-	for _, bird := range g.birds {
-		bird.Draw(screen)
+		for _, bird := range g.birds {
+			bird.Draw(screen)
+		}
+
+		drawText(screen, 10, 10, color.White, fmt.Sprintf("Score: %d", g.score))
+	case StateGameOver:
+		drawBigText(screen, ScreenWidth/2-150, ScreenHeight/2-100, color.White, "Game Over")
+		drawText(screen, ScreenWidth/2-80, ScreenHeight/2-20, color.White, fmt.Sprintf("Score: %d", g.score))
+		drawText(screen, ScreenWidth/2-100, ScreenHeight/2+20, color.White, fmt.Sprintf("High Score: %d", g.highScore))
+		drawText(screen, ScreenWidth/2-120, ScreenHeight/2+60, color.White, "Press ENTER to restart")
 	}
-
-	drawText(screen, 10, 10, color.White, fmt.Sprintf("Score: %d", g.score))
 }
 
 // Layout returns the logical screen size of the game. It can differ from the native outside size and will be scaled if needed.
